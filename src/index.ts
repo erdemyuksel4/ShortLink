@@ -24,25 +24,14 @@ async function route(request: Request, env: Env): Promise<Response> {
 	const method = request.method;
 	const origin = request.headers.get("Origin");
 
-	// Public-link and admin endpoints: CORS only for the shortener site.
+	// Admin endpoints are for the CLI only: no CORS, and any browser request (it carries Origin) is refused.
 	if (path === "/api/links" || path.startsWith("/api/admin/")) {
-		const fromSite = origin === env.SITE_ORIGIN;
-		const cors = fromSite ? corsHeaders(origin) : { Vary: "Origin" };
-		if (origin !== null && !fromSite) return json({ error: "origin_not_allowed" }, 403, cors);
-		if (method === "OPTIONS") {
-			return new Response(null, {
-				status: 204,
-				headers: {
-					...cors,
-					"Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-					"Access-Control-Allow-Headers": "Content-Type, Authorization",
-					"Access-Control-Max-Age": "86400",
-				},
-			});
-		}
-		const res = await routeSiteApi(request, env, path, method, origin);
-		for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
-		return res;
+		if (origin !== null) return json({ error: "origin_not_allowed" }, 403);
+		const auth = await authenticateAdmin(request, env);
+		if (auth === "invalid") return rejectAdmin(request, env);
+		if (auth !== "ok") return json({ error: "unauthorized" }, 401);
+		if (path === "/api/links") return method === "POST" ? createLink(request, env) : json({ error: "not_found" }, 404);
+		return handleAdmin(request, env, path);
 	}
 
 	if (path.startsWith("/api/")) {
@@ -53,28 +42,8 @@ async function route(request: Request, env: Env): Promise<Response> {
 		return json({ error: "not_found" }, 404);
 	}
 
-	if (path === "/" && (method === "GET" || method === "HEAD")) {
-		return new Response(null, { status: 302, headers: { Location: env.SITE_URL } });
-	}
 	const idMatch = path.match(/^\/([^/]+)$/);
 	if (idMatch && (method === "GET" || method === "HEAD")) return redirect(env, idMatch[1]);
-	return json({ error: "not_found" }, 404);
-}
-
-async function routeSiteApi(
-	request: Request,
-	env: Env,
-	path: string,
-	method: string,
-	origin: string | null,
-): Promise<Response> {
-	const auth = await authenticateAdmin(request, env);
-	if (auth === "invalid") return rejectAdmin(request, env, {});
-	if (path === "/api/links" && method === "POST") return createLink(request, env, origin, auth === "ok");
-	if (path.startsWith("/api/admin/")) {
-		if (auth !== "ok") return json({ error: "unauthorized" }, 401);
-		return handleAdmin(request, env, path);
-	}
 	return json({ error: "not_found" }, 404);
 }
 

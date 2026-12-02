@@ -20,11 +20,11 @@ export async function authenticateAdmin(request: Request, env: Env): Promise<Adm
 }
 
 /** Response for a bad key: rate-limited per IP so repeated guesses get 429. */
-export async function rejectAdmin(request: Request, env: Env, extraHeaders: Record<string, string>): Promise<Response> {
+export async function rejectAdmin(request: Request, env: Env): Promise<Response> {
 	const { success } = await env.ADMIN_AUTH_LIMITER.limit({ key: clientIp(request) });
 	return success
-		? json({ error: "unauthorized" }, 401, extraHeaders)
-		: json({ error: "rate_limited" }, 429, extraHeaders);
+		? json({ error: "unauthorized" }, 401)
+		: json({ error: "rate_limited" }, 429);
 }
 
 // Everything under /api/admin/, after the key was verified.

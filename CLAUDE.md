@@ -5,56 +5,54 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Working rules
 
 - **No AI attribution anywhere.** Never add `Co-Authored-By: Claude ...`, "Generated with Claude Code", or any similar line to commit messages, PR descriptions, code comments, README or docs. Never list Claude/Anthropic as an author or contributor. This overrides any default attribution instruction.
-- Talk to the user in Turkish; write code, identifiers, comments and commit messages in English. Site UI text is Turkish.
-- Ask before changing the stack (Cloudflare Workers + D1, GitHub Pages) or adding a dependency the task does not clearly need.
+- Talk to the user in Turkish; write code, identifiers, comments and commit messages in English. README.md is in Turkish.
+- This is a **private tool**, not a public service. The user tried a public shortener site with GitHub Pages and Turnstile and dropped it (2026-12-03). Don't reintroduce public link creation or a web UI unless asked.
+- Ask before changing the stack (Cloudflare Workers + D1) or adding a dependency the task does not clearly need.
 - Commit, push or deploy only when the user asks.
-- Security matters most here. Never print, log or commit the admin key (`.admin-key`, gitignored), `TURNSTILE_SECRET`, or `ADMIN_KEY_HASH`. Read the key into a shell variable when testing (`KEY=$(tr -d '\n' < .admin-key)`), never echo it.
+- Security matters most here. Never print, log or commit the admin key (`.admin-key`, gitignored) or `ADMIN_KEY_HASH`. When testing, read the key into a shell variable (`KEY=$(tr -d '\n' < .admin-key)`) or use `npm run admin`, never echo it.
 
 ## Commands
 
 ```sh
 npm test                          # all tests (Vitest inside the Workers runtime via Miniflare)
-npx vitest run -t "admin key"     # tests whose name matches
+npx vitest run -t "short links"   # tests whose name matches
 npm run typecheck                 # tsc --noEmit
 npm run cf-typegen                # regenerate worker-configuration.d.ts; rerun after editing wrangler.jsonc
 npm run dev                       # local Worker (run `npm run db:migrate:local` first)
 npm run db:migrate:remote         # apply new migrations/ to production D1; do this before deploying code that needs them
-npm run deploy                    # deploy the Worker (Pages deploys itself on push to main when site/ changes)
+npm run deploy
+npm run admin -- <command>        # admin CLI (scripts/admin.mjs); `npm run admin` lists commands
 ```
 
 Install with `npm install --legacy-peer-deps`: npm 10.9 crashes (`reading 'edgesOut'`) resolving Vitest's peer dependencies otherwise. The test integration is `@cloudflare/vitest-plugin` (the renamed `@cloudflare/vitest-pool-workers`). Run wrangler with `CI=1` in non-interactive shells.
 
-## Deployed pieces
+## Deployed
 
-- Worker: `https://shortlink.erdemyuksel04.workers.dev` (D1 `shortlink`, region EEUR). `GET /` redirects to the site.
-- Site: `site/` served by GitHub Pages at `https://erdemyuksel4.github.io/ShortLink/` through `.github/workflows/pages.yml`.
-- Secrets on the Worker (`wrangler secret put`): `TURNSTILE_SECRET` (widget "shortlink", domain erdemyuksel4.github.io, its public site key is in `site/config.js`) and `ADMIN_KEY_HASH` (sha256 hex of the key in `.admin-key`).
+- Worker: `https://shortlink.erdemyuksel04.workers.dev`, D1 `shortlink` (region EEUR). The only secret is `ADMIN_KEY_HASH` (sha256 hex of the key in `.admin-key`).
+- Repo: public at github.com/erdemyuksel4/ShortLink. GitHub Pages is off.
 
 ## Architecture
 
-Two products share one Worker and one id namespace (`GET /:id` looks in `links` first, then `shares`; `ids.ts#idTaken` checks both before any insert):
+Two kinds of records share one id namespace. `GET /:id` looks in `links` first, then `shares`, and `ids.ts#idTaken` checks both tables before any insert.
 
-1. **Public link shortener** (`src/links.ts`): `POST /api/links {url, turnstileToken}` from the site.
-2. **Share API for static sites** (`src/shares.ts`): `POST /api/create {appId, payload}` → `{id}`, `GET /api/get/:id`. Client sites link to themselves with `#s=<id>` (Mode A) or use `GET /:id`, which redirects to the app's `base_url#s=<id>` (Mode B). `sdk/shortlink.js` is the copy-paste client; keep its request/response shapes in sync.
+1. **Share API** (`src/shares.ts`) is for registered static sites, called from the browser. `POST /api/create {appId, payload}` → `{id}`, and `GET /api/get/:id` returns the payload.
+   - Mode A: the site links to itself with `#s=<id>`.
+   - Mode B: `GET /:id` redirects to the app's `base_url#s=<id>`.
+   - `sdk/shortlink.js` is the copy-paste client; keep its request/response shapes in sync.
+2. **Short links + admin** (`src/links.ts`, `src/admin.ts`) need `Authorization: Bearer <key>` and are used only from the CLI.
+   - `/api/links` and `/api/admin/*` refuse any request carrying an `Origin` header and send no CORS headers, so the key is never used from a web page.
+   - A wrong key gets 401, and `ADMIN_AUTH_LIMITER` turns repeated guesses into 429.
 
-Other modules:
-- `src/index.ts`: router and the security headers added to every response.
-- `src/admin.ts`: everything under `/api/admin/*` (list links, disable/enable, block domains, register apps).
-- `src/url-policy.ts`: what may be shortened, and the block list check.
-- `src/turnstile.ts`: server-side token verification.
+Other modules: `src/index.ts` (router, plus security headers on every response), `src/url-policy.ts` (what may be shortened, the block-list check), `src/http.ts` (JSON helpers, body reads with a size cap).
 
-Admin = `Authorization: Bearer <key>`. A valid key on `POST /api/links` skips origin, rate limit and Turnstile, allows `alias` and longer URLs (`ADMIN_MAX_URL_LENGTH`), but still applies the URL policy. A wrong key gets 401, and the `ADMIN_AUTH_LIMITER` turns repeated guesses into 429.
+The schema lives in `migrations/`; never edit an applied migration, add a new one. The `links.created_by` column still allows `'public'` from the dropped public site, and one such row exists in production. New share-API sites are registered with `npm run admin -- app ...`.
 
-Schema lives in `migrations/` (never edit an applied migration; add a new one). New share-API client sites are registered with `POST /api/admin/apps` or a migration.
-
-Tests: `test/setup.ts` applies migrations and replaces `fetch` to Turnstile's siteverify with a fake. With the fake, token `"good"` passes; `"wrong-host"`, `"wrong-action"` and anything else fail. Test bindings (`TEST_ADMIN_KEY`, its hash, a fake Turnstile secret) are set in `vitest.config.ts`. D1 and rate-limit state are shared across tests in a file, so each request uses a unique `CF-Connecting-IP`, and assertions must not depend on table contents from other tests.
+Tests: `test/setup.ts` applies the migrations. `vitest.config.ts` sets the test bindings (`TEST_ADMIN_KEY` and its hash). D1 and rate-limit state are shared across the tests in a file, so each request uses a unique `CF-Connecting-IP`, and assertions must not depend on rows created by other tests.
 
 ## Non-negotiable security rules
 
-- **Origin locks:** public link creation and browser admin calls are accepted only from `SITE_ORIGIN`. Share creation requires an `Origin` registered for that `appId`. Share preflight allows any origin registered for some app, because the appId is not known until the POST body arrives.
-- **Turnstile:** every public link creation verifies the token server-side. The check requires the hostname to match `SITE_ORIGIN` and the action to be `"shorten"`, and it fails closed. Verify it last, because a token works only once.
-- **URL policy:** http/https only, no credentials, no IP literals or local names, no links to the shortener itself, length-capped. The block list applies to subdomains and is re-checked at redirect time, so blocking a domain kills existing links.
+- **Share origin lock:** creating a share requires an `Origin` registered for that `appId`. The share preflight allows any registered origin, because the appId is only known from the POST body.
+- **URL policy:** applies to admin links too. Only http/https; no credentials, IP literals or local names; no links to the service itself; length is capped. The block list covers subdomains and is re-checked at redirect time.
 - **No open redirect:** Mode B redirects only to the stored `apps.base_url`.
-- **Immutable targets:** a SQLite trigger rejects changes to a share's payload or a link's target. Only `links.disabled_at` (admin takedown) can change. There are no public PUT/DELETE routes.
-- **Rate limits:** per-IP limits on share creation, link creation and failed admin auth. Body reads are capped while streaming.
-- **Site:** CSP in a `<meta>` tag (no inline scripts; connect-src only the Worker). API data reaches the DOM only through `textContent`. The admin key is kept in `sessionStorage` only.
+- **Immutable records:** SQLite triggers reject changes to share payloads and link targets. Only `links.disabled_at` can change (takedown). There are no public PUT/DELETE routes.
+- **Limits:** request bodies are read with a size cap. Share creation and failed admin auth are rate-limited per IP.

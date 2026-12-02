@@ -13,19 +13,15 @@
     }
   ],
   "ratelimits": [
-    // Per-IP limits. Admin requests (valid key) skip CREATE/LINK limits.
+    // Per-IP limits: share creation, and failed admin key attempts.
     { "name": "CREATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } },
-    { "name": "LINK_LIMITER", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } },
     { "name": "ADMIN_AUTH_LIMITER", "namespace_id": "1003", "simple": { "limit": 5, "period": 60 } }
   ],
   "vars": {
     // Max size in bytes of a stored share payload (JSON-serialized).
     "MAX_PAYLOAD_BYTES": "131072",
-    // The public shortener site. Only this origin may create public links or call the admin API from a browser.
-    "SITE_ORIGIN": "https://erdemyuksel4.github.io",
-    "SITE_URL": "https://erdemyuksel4.github.io/ShortLink/",
-    "PUBLIC_MAX_URL_LENGTH": "2048",
-    "ADMIN_MAX_URL_LENGTH": "8192"
+    // Max length of a short link's target URL.
+    "MAX_URL_LENGTH": "8192"
   }
-  // Secrets (wrangler secret put): TURNSTILE_SECRET, ADMIN_KEY_HASH (sha256 hex of the admin key).
+  // Secret (wrangler secret put): ADMIN_KEY_HASH = sha256 hex of the admin key.
 }

@@ -14,7 +14,6 @@ export default defineConfig({
 					TEST_MIGRATIONS: await readD1Migrations("./migrations"),
 					TEST_ADMIN_KEY,
 					ADMIN_KEY_HASH: createHash("sha256").update(TEST_ADMIN_KEY).digest("hex"),
-					TURNSTILE_SECRET: "test-turnstile-secret",
 				},
 			},
 		})),
