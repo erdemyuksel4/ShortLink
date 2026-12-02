@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src https://shortlink.erdemyuksel04.workers.dev; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+	<meta name="referrer" content="no-referrer">
+	<title>ShortLink — Link kısaltıcı</title>
+	<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%232f5bea'/%3E%3Cpath d='M5 8h6' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+	<link rel="stylesheet" href="style.css">
+	<script src="config.js" defer></script>
+	<script src="app.js" defer></script>
+	<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
+</head>
+<body>
+	<main>
+		<header>
+			<h1>ShortLink</h1>
+			<p class="lead">Uzun linkleri kısalt, kolayca paylaş.</p>
+		</header>
+
+		<section id="public-view">
+			<form id="shorten-form" class="card" novalidate>
+				<label for="url">Kısaltılacak link</label>
+				<div class="row">
+					<input id="url" name="url" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+						placeholder="https://ornek.com/cok/uzun/bir/adres" required>
+					<button type="submit" id="shorten-btn">Kısalt</button>
+				</div>
+				<p class="hint">Sadece http/https linkleri, en fazla <span id="max-len">2048</span> karakter.</p>
+				<div id="turnstile"></div>
+				<p id="error" class="error" role="alert" hidden></p>
+			</form>
+
+			<div id="result" class="card result" hidden>
+				<label for="short-url">Kısa linkin hazır</label>
+				<div class="row">
+					<input id="short-url" readonly>
+					<button type="button" id="copy-btn">Kopyala</button>
+				</div>
+				<p class="hint">Hedef: <span id="target" class="mono"></span></p>
+			</div>
+
+			<section class="card notes">
+				<h2>Kurallar</h2>
+				<ul>
+					<li>IP adreslerine, yerel ağ adreslerine ve kullanıcı adı/şifre içeren linklere izin verilmez.</li>
+					<li>Kısa linkler kalıcıdır; hedef sonradan değiştirilemez.</li>
+					<li>Kötüye kullanılan (phishing, zararlı yazılım, spam) linkler kapatılır.</li>
+				</ul>
+			</section>
+		</section>
+
+		<section id="admin-view" hidden>
+			<form id="login-form" class="card" novalidate>
+				<h2>Yönetici girişi</h2>
+				<label for="admin-key">Yönetici anahtarı</label>
+				<div class="row">
+					<input id="admin-key" type="password" autocomplete="current-password" spellcheck="false" required>
+					<button type="submit">Giriş</button>
+				</div>
+				<p class="hint">Anahtar yalnızca bu sekmede tutulur, sekmeyi kapatınca silinir.</p>
+				<p id="login-error" class="error" role="alert" hidden></p>
+			</form>
+
+			<div id="admin-panel" hidden>
+				<div class="toolbar">
+					<h2>Yönetim</h2>
+					<button type="button" id="logout-btn" class="secondary">Çıkış</button>
+				</div>
+
+				<form id="admin-shorten-form" class="card" novalidate>
+					<h3>Link oluştur</h3>
+					<label for="admin-url">Hedef link</label>
+					<input id="admin-url" type="url" autocomplete="off" spellcheck="false" required>
+					<label for="admin-alias">Özel kısa ad (isteğe bağlı)</label>
+					<div class="row">
+						<input id="admin-alias" autocomplete="off" spellcheck="false" placeholder="ornek-kampanya" pattern="[A-Za-z0-9_-]{4,32}">
+						<button type="submit">Oluştur</button>
+					</div>
+					<p class="hint">Hız limiti ve doğrulama yok, 8192 karaktere kadar link.</p>
+					<p id="admin-shorten-msg" class="msg" role="status" hidden></p>
+				</form>
+
+				<section class="card">
+					<div class="toolbar">
+						<h3>Son linkler</h3>
+						<button type="button" id="refresh-btn" class="secondary">Yenile</button>
+					</div>
+					<div class="table-wrap">
+						<table>
+							<thead><tr><th>Kısa ad</th><th>Hedef</th><th>Kaynak</th><th>Tarih</th><th></th></tr></thead>
+							<tbody id="links-body"></tbody>
+						</table>
+					</div>
+					<button type="button" id="more-btn" class="secondary" hidden>Daha fazla</button>
+				</section>
+
+				<section class="card">
+					<h3>Engelli domain'ler</h3>
+					<form id="block-form" class="row" novalidate>
+						<input id="block-domain" autocomplete="off" spellcheck="false" placeholder="kotu-site.com" required>
+						<button type="submit">Engelle</button>
+					</form>
+					<p class="hint">Alt domain'ler de engellenir; mevcut linkleri de anında kapanır.</p>
+					<ul id="blocked-list" class="plain"></ul>
+				</section>
+			</div>
+		</section>
+
+		<footer><a href="#" id="mode-link">Yönetici</a></footer>
+	</main>
+</body>
+</html>
