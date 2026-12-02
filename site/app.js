@@ -67,8 +67,8 @@
 	$("max-len").textContent = String(cfg.publicMaxUrlLength);
 
 	function renderTurnstile() {
-		if (!window.turnstile || widgetId !== null) return;
-		widgetId = window.turnstile.render("#turnstile", {
+		if (typeof window.turnstile?.render !== "function" || widgetId !== null) return;
+		widgetId = window.turnstile.render("#turnstile-box", {
 			sitekey: cfg.turnstileSiteKey,
 			action: "shorten",
 			callback: (t) => (turnstileToken = t),
@@ -78,7 +78,7 @@
 	}
 	// api.js is deferred after this file; poll briefly until it is ready.
 	const waitTurnstile = setInterval(() => {
-		if (window.turnstile) {
+		if (typeof window.turnstile?.render === "function") {
 			clearInterval(waitTurnstile);
 			renderTurnstile();
 		}
